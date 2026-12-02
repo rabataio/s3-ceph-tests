@@ -11853,14 +11853,14 @@ def test_bucket_policy_multipart():
     # alt user has no permission
     assert_raises(ClientError, alt_client.create_multipart_upload, Bucket=bucket_name, Key=key)
 
-    # grant permission on bucket ARN but not objects
+    # grant permission on another key only
     client.put_bucket_policy(Bucket=bucket_name, Policy=json.dumps({
             "Version": "2012-10-17",
             "Statement": [{
                 "Effect": "Allow",
                 "Principal": {"AWS": "*"},
                 "Action": "s3:PutObject",
-                "Resource": f"arn:aws:s3:::{bucket_name}"
+                "Resource": f"arn:aws:s3:::{bucket_name}/other-key"
             }]
         }))
     assert_raises(ClientError, alt_client.create_multipart_upload, Bucket=bucket_name, Key=key)
@@ -11920,25 +11920,25 @@ def test_bucket_policy_another_bucket():
     key2 = 'abcd'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
     client.put_object(Bucket=bucket_name2, Key=key2, Body='abcd')
-    policy_document = json.dumps(
-    {
-        "Version": "2012-10-17",
-        "Statement": [{
-        "Effect": "Allow",
-        "Principal": {"AWS": "*"},
-        "Action": "s3:ListBucket",
-        "Resource": [
-            "arn:aws:s3:::*",
-            "arn:aws:s3:::*/*"
-          ]
-        }]
-     })
 
-    client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
-    response = client.get_bucket_policy(Bucket=bucket_name)
-    response_policy = response['Policy']
+    resources = [_make_arn_resource(bucket_name), _make_arn_resource(bucket_name + "/*")]
+    resources2 = [_make_arn_resource(bucket_name2), _make_arn_resource(bucket_name2 + "/*")]
 
-    client.put_bucket_policy(Bucket=bucket_name2, Policy=response_policy)
+    policy_document = make_json_policy("s3:ListBucket", resources + resources2)
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    policy_document = make_json_policy("s3:ListBucket", [_make_arn_resource("*"), _make_arn_resource("*/*")])
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    # every bucket needs its own policy
+    client.put_bucket_policy(Bucket=bucket_name, Policy=make_json_policy("s3:ListBucket", resources))
+    client.put_bucket_policy(Bucket=bucket_name2, Policy=make_json_policy("s3:ListBucket", resources2))
 
     alt_client = get_alt_client()
     response = alt_client.list_objects(Bucket=bucket_name)
@@ -11958,25 +11958,25 @@ def test_bucketv2_policy_another_bucket():
     key2 = 'abcd'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
     client.put_object(Bucket=bucket_name2, Key=key2, Body='abcd')
-    policy_document = json.dumps(
-    {
-        "Version": "2012-10-17",
-        "Statement": [{
-        "Effect": "Allow",
-        "Principal": {"AWS": "*"},
-        "Action": "s3:ListBucket",
-        "Resource": [
-            "arn:aws:s3:::*",
-            "arn:aws:s3:::*/*"
-          ]
-        }]
-     })
 
-    client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
-    response = client.get_bucket_policy(Bucket=bucket_name)
-    response_policy = response['Policy']
+    resources = [_make_arn_resource(bucket_name), _make_arn_resource(bucket_name + "/*")]
+    resources2 = [_make_arn_resource(bucket_name2), _make_arn_resource(bucket_name2 + "/*")]
 
-    client.put_bucket_policy(Bucket=bucket_name2, Policy=response_policy)
+    policy_document = make_json_policy("s3:ListBucket", resources + resources2)
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    policy_document = make_json_policy("s3:ListBucket", [_make_arn_resource("*"), _make_arn_resource("*/*")])
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    # every bucket needs its own policy
+    client.put_bucket_policy(Bucket=bucket_name, Policy=make_json_policy("s3:ListBucket", resources))
+    client.put_bucket_policy(Bucket=bucket_name2, Policy=make_json_policy("s3:ListBucket", resources2))
 
     alt_client = get_alt_client()
     response = alt_client.list_objects_v2(Bucket=bucket_name)
@@ -12067,7 +12067,7 @@ def test_set_get_del_bucket_policy():
             "{}".format(resource2)
           ]
         }]
-     })
+     }, separators=(',', ':'))
 
     client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
 
