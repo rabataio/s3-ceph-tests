@@ -255,6 +255,8 @@ def configure():
         config.storage_classes = ""
         pass
 
+    config.policy_denial_delay = cfg.getint('DEFAULT', "policy_denial_delay", fallback=30)
+
     try:
         config.lc_debug_interval = int(cfg.get('s3 main',"lc_debug_interval"))
     except (configparser.NoSectionError, configparser.NoOptionError):
@@ -832,6 +834,9 @@ def get_cloud_target_path():
 
 def get_cloud_target_storage_class():
     return config.cloud_target_storage_class
+
+def get_policy_denial_delay():
+    return config.policy_denial_delay
 
 def get_lc_debug_interval():
     return config.lc_debug_interval
