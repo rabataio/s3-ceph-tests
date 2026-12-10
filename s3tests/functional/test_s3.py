@@ -13485,7 +13485,7 @@ def test_object_lock_put_obj_lock_invalid_days():
     e = assert_raises(ClientError, client.put_object_lock_configuration, Bucket=bucket_name, ObjectLockConfiguration=conf)
     status, error_code = _get_status_and_error_code(e.response)
     assert status == 400
-    assert error_code == 'InvalidRetentionPeriod'
+    assert error_code == 'InvalidArgument'
 
 
 @pytest.mark.fails_on_dbstore
@@ -13503,7 +13503,7 @@ def test_object_lock_put_obj_lock_invalid_years():
     e = assert_raises(ClientError, client.put_object_lock_configuration, Bucket=bucket_name, ObjectLockConfiguration=conf)
     status, error_code = _get_status_and_error_code(e.response)
     assert status == 400
-    assert error_code == 'InvalidRetentionPeriod'
+    assert error_code == 'InvalidArgument'
 
 
 @pytest.mark.fails_on_dbstore
