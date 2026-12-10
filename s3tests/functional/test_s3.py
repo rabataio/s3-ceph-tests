@@ -96,6 +96,7 @@ from . import (
     nuke_prefixed_buckets,
     configured_storage_classes,
     configure,
+    get_policy_denial_delay,
     get_lc_debug_interval,
     get_restore_debug_interval,
     get_restore_processor_period,
@@ -3283,6 +3284,26 @@ def _setup_bucket_object_acl(bucket_acl, object_acl, client=None):
     client.put_object(ACL=object_acl, Bucket=bucket_name, Key='foo')
 
     return bucket_name
+
+def _setup_disable_public_access_block(bucket_name, client=None):
+    if client is None:
+        client = get_client()
+
+    try:
+        client.put_public_access_block(
+            Bucket=bucket_name,
+            PublicAccessBlockConfiguration={
+                'BlockPublicAcls': False,
+                'IgnorePublicAcls': False,
+                'BlockPublicPolicy': False,
+                'RestrictPublicBuckets': False,
+            },
+        )
+    except ClientError as e:
+        # NOTE: Skip only NotImplemented error until we don't implement PutPublicAccessBlock API.
+        status, _ = _get_status_and_error_code(e.response)
+        if status != 501:
+            raise
 
 def _setup_bucket_acl(bucket_acl=None, client=None):
     """
@@ -11603,6 +11624,7 @@ def test_sse_kms_read_declare():
 @pytest.mark.bucket_policy
 def test_bucket_policy():
     bucket_name = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name)
     client = get_client()
     key = 'asdf'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
@@ -11633,6 +11655,7 @@ def test_bucket_policy():
 @pytest.mark.list_objects_v2
 def test_bucketv2_policy():
     bucket_name = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name)
     client = get_client()
     key = 'asdf'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
@@ -11848,22 +11871,27 @@ def test_bucket_policy_multipart():
     client = get_client()
     alt_client = get_alt_client()
     bucket_name = get_new_bucket(client)
+    _setup_disable_public_access_block(bucket_name)
     key = 'mpobj'
 
     # alt user has no permission
     assert_raises(ClientError, alt_client.create_multipart_upload, Bucket=bucket_name, Key=key)
 
-    # grant permission on bucket ARN but not objects
+    # grant permission on another key only
     client.put_bucket_policy(Bucket=bucket_name, Policy=json.dumps({
             "Version": "2012-10-17",
             "Statement": [{
                 "Effect": "Allow",
                 "Principal": {"AWS": "*"},
                 "Action": "s3:PutObject",
-                "Resource": f"arn:aws:s3:::{bucket_name}"
+                "Resource": f"arn:aws:s3:::{bucket_name}/other-key"
             }]
         }))
     assert_raises(ClientError, alt_client.create_multipart_upload, Bucket=bucket_name, Key=key)
+
+    # NOTE: After the policy is replaced AWS keeps denying the alt user for a few seconds
+    # if a request was denied under the previous policy.
+    time.sleep(get_policy_denial_delay())
 
     # grant permission on object ARN
     client.put_bucket_policy(Bucket=bucket_name, Policy=json.dumps({
@@ -11914,31 +11942,33 @@ def test_bucket_policy_tenanted_bucket():
 @pytest.mark.bucket_policy
 def test_bucket_policy_another_bucket():
     bucket_name = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name)
     bucket_name2 = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name2)
     client = get_client()
     key = 'asdf'
     key2 = 'abcd'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
     client.put_object(Bucket=bucket_name2, Key=key2, Body='abcd')
-    policy_document = json.dumps(
-    {
-        "Version": "2012-10-17",
-        "Statement": [{
-        "Effect": "Allow",
-        "Principal": {"AWS": "*"},
-        "Action": "s3:ListBucket",
-        "Resource": [
-            "arn:aws:s3:::*",
-            "arn:aws:s3:::*/*"
-          ]
-        }]
-     })
 
-    client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
-    response = client.get_bucket_policy(Bucket=bucket_name)
-    response_policy = response['Policy']
+    resources = [_make_arn_resource(bucket_name), _make_arn_resource(bucket_name + "/*")]
+    resources2 = [_make_arn_resource(bucket_name2), _make_arn_resource(bucket_name2 + "/*")]
 
-    client.put_bucket_policy(Bucket=bucket_name2, Policy=response_policy)
+    policy_document = make_json_policy("s3:ListBucket", resources + resources2)
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    policy_document = make_json_policy("s3:ListBucket", [_make_arn_resource("*"), _make_arn_resource("*/*")])
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    # every bucket needs its own policy
+    client.put_bucket_policy(Bucket=bucket_name, Policy=make_json_policy("s3:ListBucket", resources))
+    client.put_bucket_policy(Bucket=bucket_name2, Policy=make_json_policy("s3:ListBucket", resources2))
 
     alt_client = get_alt_client()
     response = alt_client.list_objects(Bucket=bucket_name)
@@ -11952,31 +11982,33 @@ def test_bucket_policy_another_bucket():
 @pytest.mark.list_objects_v2
 def test_bucketv2_policy_another_bucket():
     bucket_name = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name)
     bucket_name2 = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name2)
     client = get_client()
     key = 'asdf'
     key2 = 'abcd'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
     client.put_object(Bucket=bucket_name2, Key=key2, Body='abcd')
-    policy_document = json.dumps(
-    {
-        "Version": "2012-10-17",
-        "Statement": [{
-        "Effect": "Allow",
-        "Principal": {"AWS": "*"},
-        "Action": "s3:ListBucket",
-        "Resource": [
-            "arn:aws:s3:::*",
-            "arn:aws:s3:::*/*"
-          ]
-        }]
-     })
 
-    client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
-    response = client.get_bucket_policy(Bucket=bucket_name)
-    response_policy = response['Policy']
+    resources = [_make_arn_resource(bucket_name), _make_arn_resource(bucket_name + "/*")]
+    resources2 = [_make_arn_resource(bucket_name2), _make_arn_resource(bucket_name2 + "/*")]
 
-    client.put_bucket_policy(Bucket=bucket_name2, Policy=response_policy)
+    policy_document = make_json_policy("s3:ListBucket", resources + resources2)
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    policy_document = make_json_policy("s3:ListBucket", [_make_arn_resource("*"), _make_arn_resource("*/*")])
+    e = assert_raises(ClientError, client.put_bucket_policy, Bucket=bucket_name, Policy=policy_document)
+    status, error_code = _get_status_and_error_code(e.response)
+    assert status == 400
+    assert error_code == 'MalformedPolicy'
+
+    # every bucket needs its own policy
+    client.put_bucket_policy(Bucket=bucket_name, Policy=make_json_policy("s3:ListBucket", resources))
+    client.put_bucket_policy(Bucket=bucket_name2, Policy=make_json_policy("s3:ListBucket", resources2))
 
     alt_client = get_alt_client()
     response = alt_client.list_objects_v2(Bucket=bucket_name)
@@ -12049,6 +12081,7 @@ def test_bucket_policy_set_condition_operator_end_with_IfExists():
 @pytest.mark.bucket_policy
 def test_set_get_del_bucket_policy():
     bucket_name = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name)
     client = get_client()
     key = 'asdf'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
@@ -12067,7 +12100,7 @@ def test_set_get_del_bucket_policy():
             "{}".format(resource2)
           ]
         }]
-     })
+     }, separators=(',', ':'))
 
     client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
 
@@ -12734,6 +12767,7 @@ def test_bucket_policy_put_obj_tagging_existing_tag():
 @pytest.mark.fails_on_dbstore
 def test_bucket_policy_upload_part_copy():
     bucket_name = _create_objects(keys=['public/foo', 'public/bar', 'private/foo'])
+    _setup_disable_public_access_block(bucket_name)
     client = get_client()
 
     src_resource = _make_arn_resource("{}/{}".format(bucket_name, "public/*"))
@@ -14564,6 +14598,7 @@ def test_put_get_delete_public_block():
 
 def test_multipart_upload_on_a_bucket_with_policy():
     bucket_name = get_new_bucket()
+    _setup_disable_public_access_block(bucket_name)
     client = get_client()
     resource1 = "arn:aws:s3:::" + bucket_name
     resource2 = "arn:aws:s3:::" + bucket_name + "/*"
