@@ -12087,8 +12087,7 @@ def test_set_get_del_bucket_policy():
 
     resource1 = "arn:aws:s3:::" + bucket_name
     resource2 = "arn:aws:s3:::" + bucket_name + "/*"
-    policy_document = json.dumps(
-    {
+    policy_document = {
         "Version": "2012-10-17",
         "Statement": [{
         "Effect": "Allow",
@@ -12099,13 +12098,15 @@ def test_set_get_del_bucket_policy():
             "{}".format(resource2)
           ]
         }]
-     }, separators=(',', ':'))
+    }
 
-    client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
+    client.put_bucket_policy(Bucket=bucket_name, Policy=json.dumps(policy_document))
+
+    expected_policy_document_json = json.dumps(policy_document, separators=(',', ':'))
 
     response = client.get_bucket_policy(Bucket=bucket_name)
     response_policy = response['Policy']
-    assert policy_document == response_policy
+    assert expected_policy_document_json == response_policy
 
     client.delete_bucket_policy(Bucket=bucket_name)
 
