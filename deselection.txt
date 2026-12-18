@@ -102,15 +102,11 @@ s3tests/functional/test_s3.py::test_cors_presigned_put_object_with_acl
 s3tests/functional/test_s3.py::test_object_raw_get_x_amz_expires_not_expired
 
 # NotImplemented - BucketPolicy
-s3tests/functional/test_s3.py::test_bucket_policy_acl
-s3tests/functional/test_s3.py::test_bucketv2_policy_acl
 s3tests/functional/test_s3.py::test_bucket_policy_set_condition_operator_end_with_IfExists
 s3tests/functional/test_s3.py::test_bucket_policy_put_obj_copy_source
 s3tests/functional/test_s3.py::test_bucket_policy_put_obj_copy_source_meta
 s3tests/functional/test_s3.py::test_bucket_policy_put_obj_acl
 s3tests/functional/test_s3.py::test_bucket_policy_put_obj_grant
-s3tests/functional/test_s3.py::test_bucket_policy_deny_self_denied_policy
-s3tests/functional/test_s3.py::test_bucket_policy_deny_self_denied_policy_confirm_header
 s3tests/functional/test_s3.py::test_head_object_404_with_policy_prefix
 s3tests/functional/test_s3.py::test_encryption_sse_c_enforced_with_bucket_policy
 s3tests/functional/test_s3.py::test_encryption_sse_c_deny_algo_with_bucket_policy
@@ -513,6 +509,10 @@ s3tests/functional/test_s3.py::test_copy_part_enc[sse-kms-sse-s3-STANDARD-STANDA
 s3tests/functional/test_s3.py::test_copy_part_enc[sse-kms-unencrypted-STANDARD-STANDARD-8388608]
 s3tests/functional/test_s3.py::test_copy_part_enc[sse-s3-sse-kms-STANDARD-STANDARD-8388608]
 s3tests/functional/test_s3.py::test_copy_part_enc[unencrypted-sse-kms-STANDARD-STANDARD-8388608]
+
+# Skipped - Needs the AWS IAM API
+s3tests/functional/test_s3.py::test_bucket_policy_deny_self_denied_policy
+s3tests/functional/test_s3.py::test_bucket_policy_deny_self_denied_policy_confirm_header
 
 # Skipped - CEPH specific tests
 s3tests/functional/test_s3.py::test_account_usage

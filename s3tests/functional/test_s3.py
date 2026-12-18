@@ -11765,7 +11765,7 @@ def test_bucket_policy_deny_self_denied_policy_confirm_header(iam_root):
 
 @pytest.mark.bucket_policy
 def test_bucket_policy_acl():
-    bucket_name = get_new_bucket()
+    bucket_name = _setup_bucket_acl(bucket_acl='authenticated-read')
     client = get_client()
     key = 'asdf'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
@@ -11786,7 +11786,6 @@ def test_bucket_policy_acl():
         }]
      })
 
-    client.put_bucket_acl(Bucket=bucket_name, ACL='authenticated-read')
     client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
 
     alt_client = get_alt_client()
@@ -11801,7 +11800,7 @@ def test_bucket_policy_acl():
 @pytest.mark.bucket_policy
 @pytest.mark.list_objects_v2
 def test_bucketv2_policy_acl():
-    bucket_name = get_new_bucket()
+    bucket_name = _setup_bucket_acl(bucket_acl='authenticated-read')
     client = get_client()
     key = 'asdf'
     client.put_object(Bucket=bucket_name, Key=key, Body='asdf')
@@ -11822,7 +11821,6 @@ def test_bucketv2_policy_acl():
         }]
      })
 
-    client.put_bucket_acl(Bucket=bucket_name, ACL='authenticated-read')
     client.put_bucket_policy(Bucket=bucket_name, Policy=policy_document)
 
     alt_client = get_alt_client()
