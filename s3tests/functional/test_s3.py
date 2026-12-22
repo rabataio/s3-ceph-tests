@@ -11889,7 +11889,7 @@ def test_bucket_policy_multipart():
         }))
     assert_raises(ClientError, alt_client.create_multipart_upload, Bucket=bucket_name, Key=key)
 
-    # NOTE: AWS can keep denying the alt user for tens of seconds after the policy is replaced.
+    # NOTE: AWS can keep denying the alt user after the policy is replaced.
     time.sleep(get_policy_denial_delay())
 
     # grant permission on object ARN
